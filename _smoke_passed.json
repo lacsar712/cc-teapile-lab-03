@@ -1,0 +1,12 @@
+{
+  "label": "teapile-03",
+  "port": 13502,
+  "login_url": "http://127.0.0.1:13502/login",
+  "http_status": 200,
+  "checks": [
+    "含登录相关文案",
+    "含密码表单线索"
+  ],
+  "passed": true,
+  "checked_at": "2026-12-03T12:10:43+08:00"
+}
