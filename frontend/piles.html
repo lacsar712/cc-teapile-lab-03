@@ -11,13 +11,28 @@
   <main class="tea-main">
     <header class="tea-head">
       <h1>渥堆批</h1>
-      <p class="muted">试堆可改；正式渥堆后才可翻堆</p>
+      <p class="muted">试堆可改目标含水工艺档；正式渥堆中锁档，本闸只堵进行中改含水</p>
       <p id="session-banner" class="muted">加载会话…</p>
     </header>
     <div id="flash-bar" class="flash hidden"></div>
     <section class="card">
       <div class="card-head"><h2>在仓数据</h2><button type="button" id="btn-refresh">刷新</button></div>
       <div id="data-table"></div>
+    </section>
+    <section class="card">
+      <h2>目标含水工艺档 · 对账灯闸口（tp-f03）</h2>
+      <p class="muted">正式渥堆中目标含水工艺档已锁：锁指纹压入渥堆切流账册（pile_flow_ledger），改档拒回刷；工艺页可改集合已把进行中剔出。</p>
+      <div id="moistcfg-lights">对账灯加载中…</div>
+      <form id="moistcfg-form" class="grid-form" data-write-only style="margin-top:12px">
+        <label>改档批次
+          <select name="pile_id" id="moistcfg-pile" required></select>
+        </label>
+        <label>新目标含水%<input name="target_moisture" id="moistcfg-value" type="number" step="0.1" min="12" max="25" placeholder="例如 16.2" required /></label>
+        <input type="hidden" name="fingerprint" id="moistcfg-fp" />
+        <button type="submit" id="moistcfg-submit">过闸改目标含水</button>
+      </form>
+      <p id="moistcfg-current" class="muted" style="margin:8px 0 0"></p>
+      <div id="moistcfg-result" class="flash hidden" style="margin-top:8px"></div>
     </section>
     <section class="card">
       <h2>本工序写入</h2>
@@ -43,6 +58,7 @@
       </div>
       <pre id="cross-out" class="mono"></pre>
       <div id="readiness-box" class="muted" style="margin-top:10px"></div>
+      <div id="moistcfg-detail" style="margin-top:10px"></div>
     </section>
     <section class="card">
       <h2>阻断队列（只读）</h2>

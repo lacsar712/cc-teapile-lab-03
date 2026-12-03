@@ -1,7 +1,57 @@
 # -*- coding: utf-8 -*-
 """渥堆状态策略（茶叶发酵语义，非扣留/贯验/色牢度）。"""
 from __future__ import annotations
+import hashlib
 from typing import Any
+
+# —— 目标含水工艺档闸口（tp-f03）——
+FORMAL_PILE_STATUS = "正式渥堆"
+TRIAL_PILE_STATUS = "试堆"
+DONE_PILE_STATUS = "已出堆"
+
+MOISTCFG_LOCKED_CODE = "MOISTCFG_LOCKED"
+MOISTCFG_LOCK_REASON_FORMAL = (
+    "正式渥堆中目标含水工艺档已锁定：锁指纹已压入渥堆切流账册，禁改并拒回刷"
+)
+MOISTCFG_LOCK_REASON_DONE = "已出堆目标含水工艺档已随批归档，禁改"
+MOISTCFG_LOCK_REASON_UNKNOWN = "渥堆批状态缺失或未知，目标含水工艺档禁改"
+MOISTCFG_EDITABLE_REASON_TRIAL = "试堆阶段目标含水工艺档可改；转入正式渥堆即锁档"
+
+
+def moistcfg_fingerprint(pile_no: str, target_moisture: float, status: str, intake_no: str | None = None) -> str:
+    """对锁定的目标含水工艺档内容取稳定指纹（压入渥堆切流账册的锁指纹）。"""
+    raw = "teapile|moistcfg-lock|{0}|{1:.4f}|{2}|{3}".format(
+        pile_no or "", float(target_moisture), status or "", intake_no or ""
+    )
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:32]
+
+
+def can_change_target_moisture(pile_status: str | None) -> tuple[bool, str]:
+    """目标含水工艺档改档策略：只堵正式渥堆进行中；试堆可改，已出堆归档。"""
+    if pile_status == TRIAL_PILE_STATUS:
+        return True, MOISTCFG_EDITABLE_REASON_TRIAL
+    if pile_status == FORMAL_PILE_STATUS:
+        return False, MOISTCFG_LOCK_REASON_FORMAL
+    if pile_status == DONE_PILE_STATUS:
+        return False, MOISTCFG_LOCK_REASON_DONE
+    return False, MOISTCFG_LOCK_REASON_UNKNOWN
+
+
+def moistcfg_light(pile_status: str | None) -> str:
+    """工艺对账灯色：green=可改绿 / red=进行中锁定红 / grey=归档或未知灰。"""
+    if pile_status == FORMAL_PILE_STATUS:
+        return "red"
+    ok, _ = can_change_target_moisture(pile_status)
+    return "green" if ok else "grey"
+
+
+def moistcfg_phase(pile_status: str | None) -> str:
+    """工艺读引用分轨：in_progress=进行中（剔出可改集合）/ changeable=可改档 / closed=已闭轨。"""
+    if pile_status == FORMAL_PILE_STATUS:
+        return "in_progress"
+    ok, _ = can_change_target_moisture(pile_status)
+    return "changeable" if ok else "closed"
+
 
 ALLOWED_STATUS = {
     "leaf_intake": {"待验收", "已验收"},
@@ -134,5 +184,17 @@ def policy_bundle() -> dict[str, Any]:
         "target_moisture_band": list(TARGET_MOISTURE_BAND),
         "climate_temp_band": list(CLIMATE_TEMP_BAND),
         "climate_rh_band": list(CLIMATE_RH_BAND),
+        "moistcfg_gate": {
+            "code": MOISTCFG_LOCKED_CODE,
+            "formal_status": FORMAL_PILE_STATUS,
+            "changeable_statuses": sorted({TRIAL_PILE_STATUS}),
+            "light": {
+                FORMAL_PILE_STATUS: "red",
+                TRIAL_PILE_STATUS: "green",
+                DONE_PILE_STATUS: "grey",
+            },
+            "lock_reason_formal": MOISTCFG_LOCK_REASON_FORMAL,
+            "rule": "正式渥堆中禁改目标含水工艺档；锁指纹压入 pile_flow_ledger 渥堆切流账册并拒回刷；可改集合把进行中剔出。",
+        },
         "note": "本仓不使用扣留匣/齐套贯验/放行证/轧染色牢度语义。",
     }

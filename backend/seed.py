@@ -7,6 +7,8 @@ def seed_data() -> None:
     ensure_db()
     with connect() as conn:
         if conn.execute("SELECT COUNT(*) AS c FROM leaf_intake").fetchone()["c"]:
+            from services import pile_svc
+            pile_svc.backfill_formal_locks(actor="seed-backfill")
             return
         ts = now_iso()
         leaves = [
@@ -90,6 +92,9 @@ def seed_data() -> None:
             ("DS-02", "PILE-景迈03", 0.0, "待干仓", "退堆旁路样例", "seed", ts, ts),
         )
         conn.commit()
+    # 新播库：为 PILE-景迈03 / PILE-南糯04 两批正式渥堆压入目标含水锁指纹账册
+    from services import pile_svc
+    pile_svc.backfill_formal_locks(actor="seed")
 
 
 def seed_status_counts() -> dict[str, int]:

@@ -1,0 +1,39 @@
+FF                                                                       [100%]
+=================================== FAILURES ===================================
+____ test_m3_two_ends_race_formal_jingmai_both_refused_no_duplicate_config _____
+
+lab_db = PosixPath('/tmp/pytest-of-node/pytest-2/test_m3_two_ends_race_formal_j0/teapile-data')
+
+    def test_m3_two_ends_race_formal_jingmai_both_refused_no_duplicate_config(lab_db):
+        jm = next(r for r in pile_svc.list_items() if r["pile_no"] == "PILE-景迈03")
+        fp_before = None
+        with db.connect() as conn:
+>           lock_row = conn.execute(
+                "SELECT config_fingerprint FROM pile_flow_ledger WHERE pile_no=? AND event_kind='MOISTCFG_LOCK' ORDER BY id DESC LIMIT 1",
+                ("PILE-景迈03",),
+            ).fetchone()
+E           sqlite3.OperationalError: no such table: pile_flow_ledger
+
+tests/test_tp_f03_m3.py:74: OperationalError
+________ test_m3_race_on_changeable_trial_pile_still_single_config_row _________
+
+lab_db = PosixPath('/tmp/pytest-of-node/pytest-2/test_m3_race_on_changeable_tri0/teapile-data')
+
+    def test_m3_race_on_changeable_trial_pile_still_single_config_row(lab_db):
+        """可改档并发：允许最后写入者胜，但永远原位更新，不得 INSERT 出第二份工艺档。"""
+        bz = next(r for r in pile_svc.list_items() if r["pile_no"] == "PILE-班章06")
+        outcomes = _race(bz["id"], [(18.10, "tp_worker_a"), (18.90, "tp_worker_b")])
+        assert len(outcomes) == 2
+        # 两端都走合法写口（试堆可改）；若因 SQLite 忙等出现瞬时锁错误，写口应可重试语义——
+        # 本测试要求原子写口把争用串行化，故两端结局都应是 ok。
+        ok = [o for o in outcomes if o[0] == "ok"]
+>       assert len(ok) == 2, f"试堆可改档并发应被串行化而非报错：{outcomes}"
+E       AssertionError: 试堆可改档并发应被串行化而非报错：[('refused', 'tp_worker_b', 'AttributeError', "module 'services.pile_svc' has no attribute 'update_target_moisture'"), ('refused', 'tp_worker_a', 'AttributeError', "module 'services.pile_svc' has no attribute 'update_target_moisture'")]
+E       assert 0 == 2
+E        +  where 0 = len([])
+
+tests/test_tp_f03_m3.py:127: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_tp_f03_m3.py::test_m3_two_ends_race_formal_jingmai_both_refused_no_duplicate_config
+FAILED tests/test_tp_f03_m3.py::test_m3_race_on_changeable_trial_pile_still_single_config_row
+2 failed in 6.63s

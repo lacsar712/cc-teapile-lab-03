@@ -1,0 +1,20 @@
+============================= test session starts ==============================
+platform linux -- Python 3.11.2, pytest-9.2.0, pluggy-1.7.0 -- /workspace/.venv/bin/python
+cachedir: .pytest_cache
+rootdir: /workspace
+collecting ... collected 12 items
+
+tests/test_main_chain.py::test_login_and_policy PASSED                   [  8%]
+tests/test_main_chain.py::test_create_leaf_and_snapshot PASSED           [ 16%]
+tests/test_seed.py::test_seed_has_main_chain_rows PASSED                 [ 25%]
+tests/test_tp_f03_m1.py::test_m1_formal_pile_sneak_moisture_change_is_refused_and_field_stays_clean PASSED [ 33%]
+tests/test_tp_f03_m1.py::test_m1_positive_control_trial_pile_still_allows_moistcfg_change PASSED [ 41%]
+tests/test_tp_f03_m1.py::test_m1_invalid_band_still_rejected_for_trial_pile PASSED [ 50%]
+tests/test_tp_f03_m2.py::test_m2_policy_strategy_does_not_allow_formal_ferment_moistcfg_edit PASSED [ 58%]
+tests/test_tp_f03_m2.py::test_m2_gate_reconcile_light_for_jingmai_is_red_not_green PASSED [ 66%]
+tests/test_tp_f03_m2.py::test_m2_moistcfg_ref_detail_matches_process_config_field PASSED [ 75%]
+tests/test_tp_f03_m2.py::test_m2_snapshot_exposes_split_moistcfg_read_ref PASSED [ 83%]
+tests/test_tp_f03_m3.py::test_m3_two_ends_race_formal_jingmai_both_refused_no_duplicate_config PASSED [ 91%]
+tests/test_tp_f03_m3.py::test_m3_race_on_changeable_trial_pile_still_single_config_row PASSED [100%]
+
+============================= 12 passed in 25.23s ==============================

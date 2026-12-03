@@ -2,9 +2,116 @@
 """渥堆发酵仓 · 渥堆批（茶叶主链，非窑火/冷链/色牢度同骨）。"""
 from __future__ import annotations
 
+import secrets
 from typing import Any
 
 from db import audit, connect, now_iso
+from services.policy import (
+    MOISTCFG_LOCKED_CODE,
+    assert_moisture_target,
+    can_change_target_moisture,
+    moistcfg_fingerprint,
+)
+
+
+class MoistConfigError(ValueError):
+    """目标含水工艺档改档闸口异常基类。"""
+
+
+class MoistConfigLocked(MoistConfigError):
+    """正式渥堆进行中目标含水工艺档已锁定，改档被拒回刷。"""
+
+    def __init__(
+        self,
+        reason: str,
+        *,
+        pile_no: str | None = None,
+        code: str = MOISTCFG_LOCKED_CODE,
+        fingerprint: str | None = None,
+    ):
+        super().__init__(reason)
+        self.reason = reason
+        self.pile_no = pile_no
+        self.code = code
+        self.fingerprint = fingerprint
+
+
+def _ledger_no() -> str:
+    return "PFL-" + secrets.token_hex(8)
+
+
+def _insert_flow_ledger(conn, *, pile_no: str, event_kind: str, actor: str,
+                        reason: str | None = None, from_status: str | None = None,
+                        to_status: str | None = None, target_moisture: float | None = None,
+                        prev_moisture: float | None = None, attempted_value: float | None = None,
+                        config_fingerprint: str | None = None,
+                        presented_fingerprint: str | None = None, note: str = "") -> dict[str, Any]:
+    """向渥堆切流账册（pile_flow_ledger）追加一条不可变事件。"""
+    no = _ledger_no()
+    cur = conn.execute(
+        """INSERT INTO pile_flow_ledger(
+             ledger_no, pile_no, event_kind, from_status, to_status,
+             target_moisture, prev_moisture, attempted_value,
+             config_fingerprint, presented_fingerprint, reason, actor, note, created_at
+           ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+        (
+            no, pile_no, event_kind, from_status, to_status,
+            target_moisture, prev_moisture, attempted_value,
+            config_fingerprint, presented_fingerprint, reason, actor or "system", note, now_iso(),
+        ),
+    )
+    row = conn.execute("SELECT * FROM pile_flow_ledger WHERE id=?", (int(cur.lastrowid),)).fetchone()
+    return dict(row) if row else {"ledger_no": no}
+
+
+def press_config_lock(conn, pile: dict[str, Any], actor: str = "system", *,
+                      reason: str | None = None) -> dict[str, Any]:
+    """把正式渥堆目标含水工艺档的锁指纹压入渥堆切流账册（同批已有锁则幂等回读）。"""
+    pile_no = pile["pile_no"]
+    existing = conn.execute(
+        "SELECT * FROM pile_flow_ledger WHERE pile_no=? AND event_kind='MOISTCFG_LOCK' ORDER BY id DESC LIMIT 1",
+        (pile_no,),
+    ).fetchone()
+    if existing:
+        return dict(existing)
+    fp = moistcfg_fingerprint(
+        pile_no, float(pile["target_moisture"]), pile.get("status"), pile.get("intake_no")
+    )
+    return _insert_flow_ledger(
+        conn,
+        pile_no=pile_no,
+        event_kind="MOISTCFG_LOCK",
+        from_status=None,
+        to_status=pile.get("status"),
+        target_moisture=float(pile["target_moisture"]),
+        config_fingerprint=fp,
+        reason=reason or "进入正式渥堆：目标含水工艺档锁指纹压入渥堆切流账册，改档拒回刷",
+        actor=actor,
+        note="正式渥堆锁档",
+    )
+
+
+def backfill_formal_locks(actor: str = "system") -> int:
+    """启动/播种补压：为所有已是「正式渥堆」却缺锁账的批次压入锁指纹。"""
+    pressed = 0
+    with connect() as conn:
+        rows = conn.execute(
+            "SELECT * FROM pile_batch WHERE status=? ORDER BY id", ("正式渥堆",)
+        ).fetchall()
+        for r in rows:
+            pile = dict(r)
+            exists = conn.execute(
+                "SELECT 1 FROM pile_flow_ledger WHERE pile_no=? AND event_kind='MOISTCFG_LOCK' LIMIT 1",
+                (pile["pile_no"],),
+            ).fetchone()
+            if not exists:
+                press_config_lock(
+                    conn, pile, actor=actor,
+                    reason="补压：PILE 已在正式渥堆，目标含水工艺档锁指纹入账册",
+                )
+                pressed += 1
+        conn.commit()
+    return pressed
 
 
 def list_items(limit: int = 200) -> list[dict[str, Any]]:
@@ -17,6 +124,131 @@ def get_item(item_id: int) -> dict[str, Any] | None:
     with connect() as conn:
         r = conn.execute("SELECT * FROM pile_batch WHERE id=?", (item_id,)).fetchone()
     return dict(r) if r else None
+
+
+def update_target_moisture(
+    item_id: int | str | None = None,
+    target_moisture: float | str | None = None,
+    actor: str = "system",
+    *,
+    pile_no: str | None = None,
+    fingerprint: str | None = None,
+    note: str = "",
+) -> dict[str, Any]:
+    """目标含水工艺档唯一改档写口。
+
+    闸口形态（tp-f03 落定方案）：
+      - 检查与落库在同一 ``BEGIN IMMEDIATE`` 事务内，双会话并发抢改被 SQLite 写锁串行化；
+      - policy 判定「正式渥堆」一律拒回刷：pile_batch.target_moisture 绝不改写，
+        仅向 pile_flow_ledger 追加 MOISTCFG_WRITE_REFUSED 账（尝试值/锁指纹/拒因）；
+      - 可改档（试堆）走原位条件 UPDATE（``WHERE id=? AND status=?``），不 INSERT 新档，
+        同批工艺档永远只有一份；
+      - 本口不写任何熟茶旁路/影子轨，不做双写两轨。
+    """
+    if target_moisture is None or target_moisture == "":
+        raise ValueError("目标含水不能为空")
+    try:
+        value = float(target_moisture)
+    except (TypeError, ValueError):
+        raise ValueError("目标含水须为数值")
+    assert_moisture_target(value)
+
+    locked_exc: MoistConfigLocked | None = None
+    updated_id: int | None = None
+    old: dict[str, Any] | None = None
+
+    with connect() as conn:
+        conn.execute("PRAGMA busy_timeout=8000")
+        conn.execute("BEGIN IMMEDIATE")
+        if item_id is not None and str(item_id) != "":
+            old_row = conn.execute("SELECT * FROM pile_batch WHERE id=?", (int(item_id),)).fetchone()
+        elif pile_no:
+            old_row = conn.execute(
+                "SELECT * FROM pile_batch WHERE pile_no=? ORDER BY id DESC LIMIT 1", (pile_no,)
+            ).fetchone()
+        else:
+            conn.rollback()
+            raise ValueError("改档须指定渥堆批 id 或 pile_no")
+        if old_row is None:
+            conn.rollback()
+            raise ValueError("渥堆批记录不存在")
+        old = dict(old_row)
+
+        ok, reason = can_change_target_moisture(old.get("status"))
+        fp_now = moistcfg_fingerprint(
+            old["pile_no"], float(old["target_moisture"]), old.get("status"), old.get("intake_no")
+        )
+
+        if not ok:
+            # 正式渥堆（或已归档态）：拒回刷。只追加拒账，配置字段一字不改。
+            _insert_flow_ledger(
+                conn,
+                pile_no=old["pile_no"],
+                event_kind="MOISTCFG_WRITE_REFUSED",
+                from_status=old.get("status"),
+                to_status=old.get("status"),
+                target_moisture=float(old["target_moisture"]),
+                attempted_value=value,
+                config_fingerprint=fp_now,
+                presented_fingerprint=str(fingerprint) if fingerprint else None,
+                reason=reason,
+                actor=actor,
+                note=note or "进行中偷改目标含水工艺档，闸口拒回刷",
+            )
+            conn.commit()
+            locked_exc = MoistConfigLocked(
+                reason, pile_no=old["pile_no"], fingerprint=fp_now
+            )
+        else:
+            # 可改档：原位条件更新；状态在事务内若已变则 rowcount=0，拒回刷。
+            new_fp = moistcfg_fingerprint(
+                old["pile_no"], value, old.get("status"), old.get("intake_no")
+            )
+            cur = conn.execute(
+                "UPDATE pile_batch SET target_moisture=?, updated_at=? WHERE id=? AND status=?",
+                (value, now_iso(), old["id"], old["status"]),
+            )
+            if cur.rowcount != 1:
+                conn.rollback()
+                locked_exc = MoistConfigLocked(
+                    "工艺档状态在改档瞬间已变化，改档被拒回刷",
+                    pile_no=old["pile_no"],
+                    fingerprint=fp_now,
+                )
+            else:
+                _insert_flow_ledger(
+                    conn,
+                    pile_no=old["pile_no"],
+                    event_kind="MOISTCFG_CHANGED",
+                    from_status=old.get("status"),
+                    to_status=old.get("status"),
+                    target_moisture=value,
+                    prev_moisture=float(old["target_moisture"]),
+                    config_fingerprint=new_fp,
+                    presented_fingerprint=str(fingerprint) if fingerprint else None,
+                    reason=f"试堆工艺档目标含水 {old['target_moisture']}→{value}",
+                    actor=actor,
+                    note=note,
+                )
+                conn.commit()
+                updated_id = int(old["id"])
+
+    if locked_exc is not None:
+        assert old is not None
+        audit("pile_batch", old["id"], "moistcfg_refused", locked_exc.reason, actor)
+        raise locked_exc
+
+    audit(
+        "pile_batch",
+        updated_id,
+        "moistcfg_update",
+        f"目标含水 {old['target_moisture']}→{value}；{reason}",
+        actor,
+    )
+    item = get_item(updated_id)
+    if not item:
+        raise ValueError("改档后读取失败")
+    return item
 
 
 def create_item(payload: dict[str, Any], actor: str) -> dict[str, Any]:
@@ -58,7 +290,7 @@ def create_item(payload: dict[str, Any], actor: str) -> dict[str, Any]:
 def update_status(item_id: int, status: str, actor: str) -> dict[str, Any]:
     if not status:
         raise ValueError("状态不能为空")
-    from services.policy import transition_note, validate_status
+    from services.policy import FORMAL_PILE_STATUS, transition_note, validate_status
     validate_status("pile_batch", status)
     old = get_item(item_id)
     if not old:
@@ -68,6 +300,25 @@ def update_status(item_id: int, status: str, actor: str) -> dict[str, Any]:
             "UPDATE pile_batch SET status=?, updated_at=? WHERE id=?",
             (status, now_iso(), item_id),
         )
+        new_row = conn.execute("SELECT * FROM pile_batch WHERE id=?", (item_id,)).fetchone()
+        new_pile = dict(new_row) if new_row else old
+        _insert_flow_ledger(
+            conn,
+            pile_no=old["pile_no"],
+            event_kind="STATUS_FLOW",
+            from_status=str(old.get("status")),
+            to_status=status,
+            target_moisture=float(new_pile.get("target_moisture") or old.get("target_moisture") or 0.0),
+            actor=actor,
+            reason=transition_note("pile_batch", str(old.get("status")), status),
+            note="渥堆切流",
+        )
+        if status == FORMAL_PILE_STATUS:
+            # 切入正式渥堆：锁指纹当场压进渥堆切流账册（幂等）。
+            press_config_lock(
+                conn, new_pile, actor=actor,
+                reason="状态切流进入正式渥堆：目标含水工艺档锁指纹压入切流账册，此后改档拒回刷",
+            )
         conn.commit()
     audit("pile_batch", item_id, "status", transition_note("pile_batch", str(old.get("status")), status), actor)
     item = get_item(item_id)

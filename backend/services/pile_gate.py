@@ -4,10 +4,104 @@ from __future__ import annotations
 from typing import Any
 from db import connect
 from services.ferment_rules import readiness_from_snapshot
+from services.policy import (
+    can_change_target_moisture,
+    moistcfg_fingerprint,
+    moistcfg_light,
+    moistcfg_phase,
+)
 
 
 def _row(conn, sql: str, args: tuple = ()) -> Any:
     return conn.execute(sql, args).fetchone()
+
+
+def _moistcfg_ref_from_row(pile: dict[str, Any], conn) -> dict[str, Any]:
+    """把一条 pile_batch 工艺档行拼成对账灯引用（含账册锁指纹与最近拒因）。"""
+    status = pile.get("status")
+    ok, reason = can_change_target_moisture(status)
+    fp_now = moistcfg_fingerprint(
+        pile["pile_no"], float(pile["target_moisture"]), status, pile.get("intake_no")
+    )
+    lock = conn.execute(
+        "SELECT * FROM pile_flow_ledger WHERE pile_no=? AND event_kind='MOISTCFG_LOCK' ORDER BY id DESC LIMIT 1",
+        (pile["pile_no"],),
+    ).fetchone()
+    refused = conn.execute(
+        "SELECT * FROM pile_flow_ledger WHERE pile_no=? AND event_kind='MOISTCFG_WRITE_REFUSED' ORDER BY id DESC LIMIT 1",
+        (pile["pile_no"],),
+    ).fetchone()
+    changed = conn.execute(
+        "SELECT * FROM pile_flow_ledger WHERE pile_no=? AND event_kind='MOISTCFG_CHANGED' ORDER BY id DESC LIMIT 1",
+        (pile["pile_no"],),
+    ).fetchone()
+    return {
+        "pile_no": pile["pile_no"],
+        "pile_id": pile["id"],
+        "intake_no": pile.get("intake_no"),
+        "status": status,
+        "target_moisture": float(pile["target_moisture"]),
+        "can_change": ok,
+        "light": moistcfg_light(status),
+        "phase": moistcfg_phase(status),
+        "reason": reason,
+        "fingerprint": (lock["config_fingerprint"] if lock else fp_now),
+        "fingerprint_current": fp_now,
+        "lock_pressed": bool(lock),
+        "lock_ledger_no": lock["ledger_no"] if lock else None,
+        "locked_at": lock["created_at"] if lock else None,
+        "last_refuse_reason": (refused["reason"] if refused else None),
+        "last_refused_at": refused["created_at"] if refused else None,
+        "last_attempted_value": (refused["attempted_value"] if refused else None),
+        "last_changed_at": changed["created_at"] if changed else None,
+        "last_changed_moisture": changed["target_moisture"] if changed else None,
+    }
+
+
+def moistcfg_ref(pile_no: str) -> dict[str, Any]:
+    """渥堆详情里的目标含水工艺档引用：灯色、锁指纹、拒因停留处。"""
+    with connect() as conn:
+        pile = conn.execute(
+            "SELECT * FROM pile_batch WHERE pile_no=? ORDER BY id DESC LIMIT 1", (pile_no,)
+        ).fetchone()
+        if not pile:
+            return {
+                "pile_no": pile_no, "exists": False, "can_change": False,
+                "light": "grey", "phase": "closed", "reason": "无此渥堆批",
+                "fingerprint": None, "lock_pressed": False,
+                "lock_ledger_no": None, "locked_at": None,
+                "last_refuse_reason": None, "last_refused_at": None,
+                "last_attempted_value": None,
+            }
+        ref = _moistcfg_ref_from_row(dict(pile), conn)
+    ref["exists"] = True
+    return ref
+
+
+def moistcfg_reconcile() -> dict[str, Any]:
+    """工艺对账灯总览：读引用拆开「进行中 in_progress」与「可改档 changeable」。
+
+    正式渥堆批一律红灯锁档并从可改集合剔出；试堆批绿灯可改；已出堆灰灯归档。
+    """
+    items: list[dict[str, Any]] = []
+    with connect() as conn:
+        piles = conn.execute("SELECT * FROM pile_batch ORDER BY id").fetchall()
+        for p in piles:
+            items.append(_moistcfg_ref_from_row(dict(p), conn))
+    in_progress = [r for r in items if r["phase"] == "in_progress"]
+    changeable = [r for r in items if r["phase"] == "changeable"]
+    closed = [r for r in items if r["phase"] == "closed"]
+    return {
+        "title": "目标含水工艺档对账灯",
+        "count": len(items),
+        "items": items,
+        "in_progress": in_progress,
+        "changeable": changeable,
+        "closed": closed,
+        "locked_count": len(in_progress),
+        "changeable_count": len(changeable),
+        "rule": "正式渥堆中禁改目标含水工艺档；锁指纹压入渥堆切流账册并拒回刷；可改集合已把进行中剔出。",
+    }
 
 
 def snapshot(pile_no: str) -> dict[str, Any]:
@@ -42,6 +136,7 @@ def snapshot(pile_no: str) -> dict[str, Any]:
         "turn_count": int(turn_count or 0),
     }
     snap["readiness"] = readiness_from_snapshot(snap)
+    snap["moistcfg"] = moistcfg_ref(pile_no)
     return snap
 
 

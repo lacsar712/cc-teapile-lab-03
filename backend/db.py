@@ -59,6 +59,24 @@ CREATE TABLE IF NOT EXISTS audit_log(
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   table_name TEXT, row_id INTEGER, action TEXT, detail TEXT, actor TEXT, created_at TEXT
 );
+CREATE TABLE IF NOT EXISTS pile_flow_ledger(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ledger_no TEXT NOT NULL UNIQUE,
+  pile_no TEXT NOT NULL,
+  event_kind TEXT NOT NULL,
+  from_status TEXT,
+  to_status TEXT,
+  target_moisture REAL,
+  prev_moisture REAL,
+  attempted_value REAL,
+  config_fingerprint TEXT,
+  presented_fingerprint TEXT,
+  reason TEXT,
+  actor TEXT,
+  note TEXT,
+  created_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_pfl_pile_kind ON pile_flow_ledger(pile_no, event_kind, id);
 """
 
 
@@ -68,8 +86,9 @@ def now_iso() -> str:
 
 def connect() -> sqlite3.Connection:
     DATA.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, timeout=10.0)
     conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA busy_timeout=8000")
     return conn
 
 

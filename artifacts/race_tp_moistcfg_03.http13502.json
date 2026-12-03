@@ -1,0 +1,124 @@
+{
+  "script": "race_tp_moistcfg_03",
+  "pile_no": "PILE-景迈03",
+  "base_url": "http://127.0.0.1:13502",
+  "data_dir": null,
+  "ran_at": "2026-12-03T12:39:19+0800",
+  "race_wall_ms": 479.3,
+  "max_request_ms": 478.6,
+  "outcomes": [
+    {
+      "actor": "tp_worker_03a",
+      "attempt_value": 16.1,
+      "http_status": 409,
+      "elapsed_ms": 244.5,
+      "body": {
+        "error": "正式渥堆中目标含水工艺档已锁定：锁指纹已压入渥堆切流账册，禁改并拒回刷",
+        "code": "MOISTCFG_LOCKED",
+        "pile_no": "PILE-景迈03",
+        "fingerprint": "b28a5582d9d629232a50673797da0465",
+        "refuse_reason": "正式渥堆中目标含水工艺档已锁定：锁指纹已压入渥堆切流账册，禁改并拒回刷"
+      }
+    },
+    {
+      "actor": "tp_worker_03b",
+      "attempt_value": 19.9,
+      "http_status": 409,
+      "elapsed_ms": 478.6,
+      "body": {
+        "error": "正式渥堆中目标含水工艺档已锁定：锁指纹已压入渥堆切流账册，禁改并拒回刷",
+        "code": "MOISTCFG_LOCKED",
+        "pile_no": "PILE-景迈03",
+        "fingerprint": "b28a5582d9d629232a50673797da0465",
+        "refuse_reason": "正式渥堆中目标含水工艺档已锁定：锁指纹已压入渥堆切流账册，禁改并拒回刷"
+      }
+    }
+  ],
+  "db": {
+    "cfg_count": 1,
+    "cfg_rows": [
+      {
+        "target_moisture": 17.5,
+        "status": "正式渥堆"
+      }
+    ],
+    "lock_ledger_count": 1,
+    "refused_count": 2,
+    "refused_actors": [
+      "dispatcher",
+      "dispatcher"
+    ],
+    "refused_values": [
+      16.1,
+      19.9
+    ]
+  },
+  "checks": [
+    {
+      "name": "双会话抢改两端均被拒(409/MOISTCFG_LOCKED)",
+      "ok": true,
+      "detail": "tp_worker_03a:409; tp_worker_03b:409"
+    },
+    {
+      "name": "无任何一端改写成功",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "目标含水仍为 17.5（字段不脏）",
+      "ok": true,
+      "detail": "target=17.5"
+    },
+    {
+      "name": "状态仍正式渥堆",
+      "ok": true,
+      "detail": "正式渥堆"
+    },
+    {
+      "name": "拒因停在渥堆详情(snapshot.moistcfg)",
+      "ok": true,
+      "detail": "正式渥堆中目标含水工艺档已锁定：锁指纹已压入渥堆切流账册，禁改并拒回刷"
+    },
+    {
+      "name": "详情工艺档字段对得上 17.5",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "对账灯仍红、仍剔出可改集合",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "列表读到最近拒因",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "同批工艺档仅一份（不并双份）",
+      "ok": true,
+      "detail": "cfg_count=1"
+    },
+    {
+      "name": "库内目标含水未变 17.5",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "锁指纹账册至少一条",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "双会话各留一条拒回刷账",
+      "ok": true,
+      "detail": "ref_n=2 actors=['dispatcher', 'dispatcher'] vals=[16.1, 19.9]"
+    },
+    {
+      "name": "耗时自检：抢改墙钟 <30s 且单请求 <10s",
+      "ok": true,
+      "detail": "wall=479.3ms max_req=478.6ms"
+    }
+  ],
+  "passed": true
+}

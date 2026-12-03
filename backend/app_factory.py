@@ -13,6 +13,25 @@ FRONTEND = Path(os.environ.get("TEAPILE_FRONTEND") or str(Path(__file__).resolve
 PAGE_SLUGS = ['leaves', 'piles', 'turns', 'climates', 'moistures', 'judges', 'drystores', 'blends']
 
 
+def query_param_utf8(name: str, default: str = "") -> str:
+    """读取 query 参数并按 UTF-8 解码。
+
+    Bottle 0.13 把百分号编码字节固定按 latin-1 还原（bottle.urlunquote partial），
+    中文渥堆批号（如 PILE-景迈03）经 ?pile_no= 传入会变成乱码导致联读查不到批。
+    这里直接对原始 QUERY_STRING 做 UTF-8 parse_qs；失败再回退 Bottle 解析。
+    """
+    from urllib.parse import parse_qs
+    raw = request.environ.get("QUERY_STRING", "") or ""
+    try:
+        parsed = parse_qs(raw, keep_blank_values=True, encoding="utf-8", errors="replace")
+        vals = parsed.get(name)
+        if vals and vals[0] != "":
+            return vals[0]
+    except Exception:  # noqa: BLE001
+        pass
+    return request.query.get(name) or default
+
+
 def create_app() -> Bottle:
     ensure_users()
     seed_data()
@@ -50,7 +69,7 @@ def create_app() -> Bottle:
     @app.get("/api/gate/snapshot")
     def api_snapshot():
         require_login()
-        return pile_gate.snapshot(request.query.get("pile_no") or "")
+        return pile_gate.snapshot(query_param_utf8("pile_no"))
 
     @app.get("/api/gate/triage")
     def api_triage():
@@ -134,6 +153,40 @@ def create_app() -> Bottle:
             response.status = 400
             return {"error": str(e)}
         return {"item": item}
+
+    @app.get("/api/piles/moistcfg/reconcile")
+    def api_moistcfg_reconcile():
+        require_login()
+        from services import pile_gate as gate
+        return gate.moistcfg_reconcile()
+
+    @app.post("/api/piles/<item_id:int>/target-moisture")
+    def api_update_pile_target_moisture(item_id):
+        u = require_write()
+        from services import pile_svc as svc
+        from services import pile_gate as gate
+        body = request.json or {}
+        try:
+            item = svc.update_target_moisture(
+                item_id,
+                body.get("target_moisture"),
+                u["username"],
+                fingerprint=body.get("fingerprint"),
+                note=str(body.get("note") or ""),
+            )
+        except svc.MoistConfigLocked as e:
+            response.status = 409
+            return {
+                "error": str(e),
+                "code": e.code,
+                "pile_no": e.pile_no,
+                "fingerprint": e.fingerprint,
+                "refuse_reason": str(e),
+            }
+        except ValueError as e:
+            response.status = 400
+            return {"error": str(e)}
+        return {"item": item, "moistcfg": gate.moistcfg_ref(item["pile_no"])}
 
     @app.get("/api/turns")
     def api_list_turns():

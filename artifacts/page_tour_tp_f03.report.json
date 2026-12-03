@@ -1,0 +1,191 @@
+{
+  "script": "page_tour_tp_f03",
+  "pile_no": "PILE-景迈03",
+  "base_url": "http://127.0.0.1:13511",
+  "data_dir": "/workspace/.runtime/page_tour_tp_f03_64he_1oe",
+  "ran_at": "2026-12-03T12:37:48+0800",
+  "timings_ms": {
+    "gate_snapshot_ms": 25.4,
+    "piles_html_ms": 6.5,
+    "piles_api_ms": 6.1,
+    "turns_html_ms": 6.8,
+    "turns_api_ms": 23.8,
+    "climates_html_ms": 6.2,
+    "climates_api_ms": 23.4,
+    "moistures_html_ms": 7.1,
+    "moistures_api_ms": 35.9,
+    "drystores_html_ms": 6.3,
+    "drystores_api_ms": 23.5
+  },
+  "checks": [
+    {
+      "page": "gate",
+      "name": "联读快照含 PILE-景迈03 全链",
+      "ok": true,
+      "detail": "turn=TR-02 climate=CL-03 moisture=MS-02 store=DS-02"
+    },
+    {
+      "page": "piles",
+      "name": "页面 piles.html 可访问且标题正确",
+      "ok": true,
+      "detail": "http=200 6.5ms"
+    },
+    {
+      "page": "piles",
+      "name": "列表 API /api/piles 读到 PILE-景迈03",
+      "ok": true,
+      "detail": "1 行"
+    },
+    {
+      "page": "piles",
+      "name": "详情对工艺档字段：target_moisture=17.5",
+      "ok": true,
+      "detail": "target=17.5"
+    },
+    {
+      "page": "piles",
+      "name": "状态确认正式渥堆",
+      "ok": true,
+      "detail": "正式渥堆"
+    },
+    {
+      "page": "piles",
+      "name": "对账灯把正式渥堆涂成红灯（非可改绿）",
+      "ok": true,
+      "detail": "light=red"
+    },
+    {
+      "page": "piles",
+      "name": "进行中已剔出可改集合",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "page": "piles",
+      "name": "页面试图改含水被闸口拒回刷(409)",
+      "ok": true,
+      "detail": "http=409 err=正式渥堆中目标含水工艺档已锁定：锁指纹已压入渥堆切流账册，禁改并拒回刷"
+    },
+    {
+      "page": "piles",
+      "name": "observer 只读账号改档被 403",
+      "ok": true,
+      "detail": "http=403"
+    },
+    {
+      "page": "piles",
+      "name": "列表读到拒因（reconcile.last_refuse_reason）",
+      "ok": true,
+      "detail": "正式渥堆中目标含水工艺档已锁定：锁指纹已压入渥堆切流账册，禁改并拒回刷"
+    },
+    {
+      "page": "piles",
+      "name": "拒因停在渥堆详情（snapshot.moistcfg）",
+      "ok": true,
+      "detail": "正式渥堆中目标含水工艺档已锁定：锁指纹已压入渥堆切流账册，禁改并拒回刷"
+    },
+    {
+      "page": "piles",
+      "name": "拒后工艺档字段仍 17.5、状态仍正式渥堆",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "page": "piles",
+      "name": "piles.js 含对账灯与过闸改档接线",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "page": "turns",
+      "name": "页面 turns.html 可访问且标题正确",
+      "ok": true,
+      "detail": "http=200 6.8ms"
+    },
+    {
+      "page": "turns",
+      "name": "列表 API /api/turns 读到 PILE-景迈03",
+      "ok": true,
+      "detail": "1 行"
+    },
+    {
+      "page": "turns",
+      "name": "翻堆记录 TR-02（景迈03 已翻 48h）可读",
+      "ok": true,
+      "detail": "{'turn_no': 'TR-02', 'gap_hours': 48.0, 'status': '已翻'}"
+    },
+    {
+      "page": "climates",
+      "name": "页面 climates.html 可访问且标题正确",
+      "ok": true,
+      "detail": "http=200 6.2ms"
+    },
+    {
+      "page": "climates",
+      "name": "列表 API /api/climates 读到 PILE-景迈03",
+      "ok": true,
+      "detail": "1 行"
+    },
+    {
+      "page": "climates",
+      "name": "温湿巡检 CL-03（景迈03 55℃/80% 已巡）可读",
+      "ok": true,
+      "detail": "{'patrol_no': 'CL-03', 'temp_c': 55.0, 'rh_pct': 80.0, 'status': '已巡'}"
+    },
+    {
+      "page": "moistures",
+      "name": "页面 moistures.html 可访问且标题正确",
+      "ok": true,
+      "detail": "http=200 7.1ms"
+    },
+    {
+      "page": "moistures",
+      "name": "列表 API /api/moistures 读到 PILE-景迈03",
+      "ok": true,
+      "detail": "1 行"
+    },
+    {
+      "page": "moistures",
+      "name": "水分抽检 MS-02（景迈03 未测样）可读",
+      "ok": true,
+      "detail": "{'test_no': 'MS-02', 'moisture_pct': 0.0, 'status': '未测'}"
+    },
+    {
+      "page": "moistures",
+      "name": "区分抽检实测值与工艺档目标含水（两字段不混轨）",
+      "ok": true,
+      "detail": "实测 moisture_test.moisture_pct=0.0；工艺档 pile_batch.target_moisture=17.5"
+    },
+    {
+      "page": "drystores",
+      "name": "页面 drystores.html 可访问且标题正确",
+      "ok": true,
+      "detail": "http=200 6.3ms"
+    },
+    {
+      "page": "drystores",
+      "name": "列表 API /api/drystores 读到 PILE-景迈03",
+      "ok": true,
+      "detail": "1 行"
+    },
+    {
+      "page": "drystores",
+      "name": "出堆干仓 DS-02（景迈03 待干仓旁路样例）可读",
+      "ok": true,
+      "detail": "{'store_no': 'DS-02', 'days': 0.0, 'status': '待干仓', 'note': '退堆旁路样例'}"
+    },
+    {
+      "page": "drystores",
+      "name": "闸口未误写干仓旁路表（DS-02 仍待干仓、note 原样）",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "page": "tour",
+      "name": "耗时自检：各页 HTML/API 均 <5s",
+      "ok": true,
+      "detail": "{'gate_snapshot_ms': 25.4, 'piles_html_ms': 6.5, 'piles_api_ms': 6.1, 'turns_html_ms': 6.8, 'turns_api_ms': 23.8, 'climates_html_ms': 6.2, 'climates_api_ms': 23.4, 'moistures_html_ms': 7.1, 'moistures_api_ms': 35.9, 'drystores_html_ms': 6.3, 'drystores_api_ms': 23.5}"
+    }
+  ],
+  "passed": true
+}

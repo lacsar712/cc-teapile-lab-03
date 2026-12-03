@@ -1,0 +1,53 @@
+FFF                                                                      [100%]
+=================================== FAILURES ===================================
+__ test_m1_formal_pile_sneak_moisture_change_is_refused_and_field_stays_clean __
+
+lab_db = PosixPath('/tmp/pytest-of-node/pytest-0/test_m1_formal_pile_sneak_mois0/teapile-data')
+
+    def test_m1_formal_pile_sneak_moisture_change_is_refused_and_field_stays_clean(lab_db):
+        jm = _jingmai()
+        # —— 夹具点亮：PILE-景迈03 已进入正式渥堆，目标含水工艺档原值 17.5 ——
+        assert jm["status"] == "正式渥堆"
+        assert float(jm["target_moisture"]) == 17.5
+    
+        # —— 工艺员（dispatcher）在正式渥堆中偷改目标含水 17.5 → 16.2 ——
+>       with pytest.raises(pile_svc.MoistConfigLocked) as exc:
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: module 'services.pile_svc' has no attribute 'MoistConfigLocked'
+
+tests/test_tp_f03_m1.py:57: AttributeError
+_______ test_m1_positive_control_trial_pile_still_allows_moistcfg_change _______
+
+lab_db = PosixPath('/tmp/pytest-of-node/pytest-0/test_m1_positive_control_trial0/teapile-data')
+
+    def test_m1_positive_control_trial_pile_still_allows_moistcfg_change(lab_db):
+        """本闸只堵正式渥堆进行中：试堆档改目标含水仍须成功且原位更新、不生两份。"""
+        bz = next(r for r in pile_svc.list_items() if r["pile_no"] == "PILE-班章06")
+        assert bz["status"] == "试堆"
+        before_count = 0
+        with db.connect() as conn:
+            before_count = conn.execute(
+                "SELECT COUNT(*) AS c FROM pile_batch WHERE pile_no=?", ("PILE-班章06",)
+            ).fetchone()["c"]
+>       item = pile_svc.update_target_moisture(bz["id"], 18.2, actor="dispatcher")
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: module 'services.pile_svc' has no attribute 'update_target_moisture'
+
+tests/test_tp_f03_m1.py:122: AttributeError
+______________ test_m1_invalid_band_still_rejected_for_trial_pile ______________
+
+lab_db = PosixPath('/tmp/pytest-of-node/pytest-0/test_m1_invalid_band_still_rej0/teapile-data')
+
+    def test_m1_invalid_band_still_rejected_for_trial_pile(lab_db):
+        bz = next(r for r in pile_svc.list_items() if r["pile_no"] == "PILE-班章06")
+        with pytest.raises(ValueError):
+>           pile_svc.update_target_moisture(bz["id"], 99.0, actor="dispatcher")
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           AttributeError: module 'services.pile_svc' has no attribute 'update_target_moisture'
+
+tests/test_tp_f03_m1.py:140: AttributeError
+=========================== short test summary info ============================
+FAILED tests/test_tp_f03_m1.py::test_m1_formal_pile_sneak_moisture_change_is_refused_and_field_stays_clean
+FAILED tests/test_tp_f03_m1.py::test_m1_positive_control_trial_pile_still_allows_moistcfg_change
+FAILED tests/test_tp_f03_m1.py::test_m1_invalid_band_still_rejected_for_trial_pile
+3 failed in 6.86s

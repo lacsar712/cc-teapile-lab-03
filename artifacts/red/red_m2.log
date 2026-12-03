@@ -1,0 +1,47 @@
+FFFF                                                                     [100%]
+=================================== FAILURES ===================================
+_____ test_m2_policy_strategy_does_not_allow_formal_ferment_moistcfg_edit ______
+
+    def test_m2_policy_strategy_does_not_allow_formal_ferment_moistcfg_edit():
+>       ok, reason = policy.can_change_target_moisture("正式渥堆")
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: module 'services.policy' has no attribute 'can_change_target_moisture'
+
+tests/test_tp_f03_m2.py:42: AttributeError
+__________ test_m2_gate_reconcile_light_for_jingmai_is_red_not_green ___________
+
+lab_db = PosixPath('/tmp/pytest-of-node/pytest-1/test_m2_gate_reconcile_light_f0/teapile-data')
+
+    def test_m2_gate_reconcile_light_for_jingmai_is_red_not_green(lab_db):
+>       rec = pile_gate.moistcfg_reconcile()
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: module 'services.pile_gate' has no attribute 'moistcfg_reconcile'
+
+tests/test_tp_f03_m2.py:61: AttributeError
+___________ test_m2_moistcfg_ref_detail_matches_process_config_field ___________
+
+lab_db = PosixPath('/tmp/pytest-of-node/pytest-1/test_m2_moistcfg_ref_detail_ma0/teapile-data')
+
+    def test_m2_moistcfg_ref_detail_matches_process_config_field(lab_db):
+>       ref = pile_gate.moistcfg_ref("PILE-景迈03")
+              ^^^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: module 'services.pile_gate' has no attribute 'moistcfg_ref'
+
+tests/test_tp_f03_m2.py:97: AttributeError
+_______________ test_m2_snapshot_exposes_split_moistcfg_read_ref _______________
+
+lab_db = PosixPath('/tmp/pytest-of-node/pytest-1/test_m2_snapshot_exposes_split0/teapile-data')
+
+    def test_m2_snapshot_exposes_split_moistcfg_read_ref(lab_db):
+        snap = pile_gate.snapshot("PILE-景迈03")
+>       mc = snap["moistcfg"]
+             ^^^^^^^^^^^^^^^^
+E       KeyError: 'moistcfg'
+
+tests/test_tp_f03_m2.py:111: KeyError
+=========================== short test summary info ============================
+FAILED tests/test_tp_f03_m2.py::test_m2_policy_strategy_does_not_allow_formal_ferment_moistcfg_edit
+FAILED tests/test_tp_f03_m2.py::test_m2_gate_reconcile_light_for_jingmai_is_red_not_green
+FAILED tests/test_tp_f03_m2.py::test_m2_moistcfg_ref_detail_matches_process_config_field
+FAILED tests/test_tp_f03_m2.py::test_m2_snapshot_exposes_split_moistcfg_read_ref
+4 failed in 7.93s
